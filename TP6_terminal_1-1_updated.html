@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TP6 – Unix Terminal Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f0e;
+    --bg2: #111413;
+    --bg3: #161918;
+    --panel: #1a1d1c;
+    --border: #2a2f2e;
+    --green: #39ff8a;
+    --green2: #23c963;
+    --green3: #0f7a3c;
+    --amber: #ffb300;
+    --red: #ff4e4e;
+    --cyan: #00e5ff;
+    --dim: #4a5550;
+    --text: #c8d8d0;
+    --text2: #8aaa98;
+    --header-h: 56px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.06) 2px,
+      rgba(0,0,0,0.06) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── Header ── */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    height: var(--header-h);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    gap: 16px;
+  }
+
+  .dots { display: flex; gap: 6px; }
+  .dot {
+    width: 12px; height: 12px; border-radius: 50%;
+  }
+  .dot.r { background: #ff5f57; }
+  .dot.y { background: #febc2e; }
+  .dot.g { background: #28c840; }
+
+  .header-title {
+    flex: 1;
+    text-align: center;
+    color: var(--green);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    font-weight: 500;
+  }
+
+  .header-title span { color: var(--dim); }
+
+  .export-btn {
+    background: transparent;
+    border: 1px solid var(--green3);
+    color: var(--green);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 6px 14px;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    border-radius: 3px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .export-btn:hover {
+    background: var(--green3);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(57,255,138,0.25);
+  }
+
+  /* ── Layout ── */
+  .wrapper {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 32px 20px 60px;
+  }
+
+  .task-section {
+    margin-bottom: 48px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-badge {
+    background: var(--green3);
+    color: var(--green);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    padding: 3px 10px;
+    border-radius: 2px;
+    font-weight: 700;
+  }
+
+  .section-title {
+    color: var(--amber);
+    font-size: 14px;
+    letter-spacing: 0.06em;
+  }
+
+  .run-all-btn {
+    margin-left: auto;
+    background: transparent;
+    border: 1px solid var(--amber);
+    color: var(--amber);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    border-radius: 2px;
+    transition: all 0.2s;
+  }
+  .run-all-btn:hover { background: rgba(255,179,0,0.1); }
+
+  /* ── Task card ── */
+  .task-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--green3);
+    border-radius: 4px;
+    margin-bottom: 10px;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .task-card.active { border-left-color: var(--green); }
+  .task-card.active { box-shadow: 0 0 0 1px rgba(57,255,138,0.1); }
+
+  .task-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .task-header:hover { background: rgba(57,255,138,0.02); }
+
+  .task-num {
+    color: var(--dim);
+    font-size: 11px;
+    min-width: 28px;
+    padding-top: 1px;
+  }
+
+  .task-desc {
+    flex: 1;
+    color: var(--text2);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .task-cmd-preview {
+    color: var(--green2);
+    font-size: 11px;
+    font-family: 'Share Tech Mono', monospace;
+    background: rgba(57,255,138,0.05);
+    padding: 2px 8px;
+    border-radius: 2px;
+    white-space: nowrap;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .run-btn {
+    background: var(--green3);
+    border: none;
+    color: var(--green);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 5px 12px;
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    border-radius: 2px;
+    white-space: nowrap;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .run-btn:hover {
+    background: var(--green2);
+    color: #000;
+    box-shadow: 0 0 8px rgba(57,255,138,0.4);
+  }
+  .run-btn.ran {
+    background: transparent;
+    border: 1px solid var(--green3);
+    color: var(--dim);
+    cursor: default;
+  }
+
+  /* Terminal output */
+  .terminal-output {
+    display: none;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    padding: 14px 16px;
+    animation: slideDown 0.18s ease;
+  }
+  .terminal-output.visible { display: block; }
+
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .prompt-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .prompt-user { color: var(--green); font-size: 12px; }
+  .prompt-at   { color: var(--dim); font-size: 12px; }
+  .prompt-host { color: var(--cyan); font-size: 12px; }
+  .prompt-path { color: var(--amber); font-size: 12px; }
+  .prompt-sym  { color: var(--green); font-size: 12px; }
+  .prompt-cmd  {
+    color: #fff;
+    font-size: 12px;
+    font-family: 'Share Tech Mono', monospace;
+    word-break: break-all;
+  }
+
+  .output-text {
+    color: var(--text2);
+    font-size: 11.5px;
+    line-height: 1.65;
+    padding-left: 4px;
+    white-space: pre-wrap;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .output-text .hl-green { color: var(--green2); }
+  .output-text .hl-amber { color: var(--amber); }
+  .output-text .hl-red   { color: var(--red); }
+  .output-text .hl-cyan  { color: var(--cyan); }
+  .output-text .hl-dim   { color: var(--dim); }
+
+  .cursor {
+    display: inline-block;
+    width: 8px; height: 14px;
+    background: var(--green);
+    vertical-align: middle;
+    animation: blink 1s step-end infinite;
+    margin-left: 2px;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* Note box */
+  .note-box {
+    background: rgba(255,179,0,0.06);
+    border: 1px solid rgba(255,179,0,0.2);
+    border-radius: 3px;
+    padding: 8px 12px;
+    color: var(--amber);
+    font-size: 11px;
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+
+  .command-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 12px;
+    align-items: start;
+  }
+
+  .command-info-box {
+    background: rgba(255,179,0,0.08);
+    border: 1px solid rgba(255,179,0,0.24);
+    border-left: 3px solid var(--amber);
+    border-radius: 4px;
+    padding: 10px 12px;
+    color: #ffd36a;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+
+  .command-info-box strong {
+    display: block;
+    color: var(--amber);
+    margin-bottom: 4px;
+    letter-spacing: 0.04em;
+  }
+
+  .summary-grid {
+    display: grid;
+    gap: 12px;
+  }
+
+  .summary-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--amber);
+    border-radius: 4px;
+    padding: 14px 16px;
+  }
+
+  .summary-card h3 {
+    color: var(--amber);
+    font-size: 13px;
+    margin-bottom: 10px;
+    letter-spacing: 0.05em;
+  }
+
+  .summary-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+
+  .summary-table th,
+  .summary-table td {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .summary-table th {
+    color: var(--green);
+    font-weight: 600;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+
+  .summary-table td code {
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    word-break: break-word;
+  }
+
+  @media (max-width: 900px) {
+    .command-row {
+      grid-template-columns: 1fr;
+    }
+
+    .command-info-box {
+      margin-top: 8px;
+    }
+
+    .task-cmd-preview {
+      display: none;
+    }
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg2); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--dim); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dots">
+    <div class="dot r"></div>
+    <div class="dot y"></div>
+    <div class="dot g"></div>
+  </div>
+  <div class="header-title">
+    <span>~/</span>TP6 — Process Text Streams &amp; File Management<span> — bash</span>
+  </div>
+  <button class="export-btn" onclick="exportTxt()">⬇ Export Commands.txt</button>
+</header>
+
+<div class="wrapper">
+
+  <!-- ═══════════════════ TASK 1 ═══════════════════ -->
+  <div class="task-section">
+    <div class="section-header">
+      <div class="section-badge">TASK 1</div>
+      <div class="section-title">Process text streams with filters</div>
+      <button class="run-all-btn" onclick="runAll(1)">▶ Run All</button>
+    </div>
+    <div id="section-1"></div>
+  </div>
+
+  <!-- ═══════════════════ TASK 2 ═══════════════════ -->
+  <div class="task-section">
+    <div class="section-header">
+      <div class="section-badge">TASK 2</div>
+      <div class="section-title">Basic file management</div>
+      <button class="run-all-btn" onclick="runAll(2)">▶ Run All</button>
+    </div>
+    <div id="section-2"></div>
+  </div>
+
+  <!-- ═══════════════════ COMMANDS SUMMARY ═══════════════════ -->
+  <div class="task-section">
+    <div class="section-header">
+      <div class="section-badge">REFERENCE</div>
+      <div class="section-title">All commands used in this TP and their roles</div>
+    </div>
+    <div id="command-summary" class="summary-grid"></div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────
+//  DATA: All tasks defined here
+// ─────────────────────────────────────────
+const TASKS = {
+  1: [
+    {
+      desc: "Concatenate testfile1 and testfile2, redirect output to testfile3",
+      cmd:  "cat testfile1 testfile2 > testfile3",
+      out:  `<span class="hl-green">Done.</span> testfile3 has been created with the merged contents.`,
+      note: null
+    },
+    {
+      desc: "Open /etc/passwd with less for scrollable viewing",
+      cmd:  "less /etc/passwd",
+      out:  `<span class="hl-cyan">root</span>:x:0:0:root:/root:/bin/bash\n<span class="hl-cyan">daemon</span>:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n<span class="hl-cyan">bin</span>:x:2:2:bin:/bin:/usr/sbin/nologin\n<span class="hl-dim">... (use arrow keys / spacebar to scroll — press q to quit)</span>`,
+      note: "/etc/passwd contains user account information. Press q to exit less."
+    },
+    {
+      desc: "Display first 10 lines, then first 20 lines of /etc/passwd",
+      cmd:  "head /etc/passwd\nhead -n 20 /etc/passwd",
+      out:  `<span class="hl-amber"># head /etc/passwd (first 10 lines)</span>\nroot:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nbin:x:2:2:bin:/bin:/usr/sbin/nologin\nsys:x:3:3:sys:/dev:/usr/sbin/nologin\nsync:x:4:65534:sync:/bin:/bin/sync\ngames:x:5:60:games:/usr/games:/usr/sbin/nologin\nman:x:6:12:man:/var/cache/man:/usr/sbin/nologin\nlp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin\nmail:x:8:8:mail:/var/mail:/usr/sbin/nologin\nnews:x:9:9:news:/var/spool/news:/usr/sbin/nologin\n\n<span class="hl-amber"># head -n 20 /etc/passwd (first 20 lines)</span>\n<span class="hl-dim">... (10 more lines follow)</span>`,
+      note: null
+    },
+    {
+      desc: "Display last 20 lines of /etc/passwd",
+      cmd:  "tail -n 20 /etc/passwd",
+      out:  `systemd-resolve:x:101:103::/run/systemd:/usr/sbin/nologin\nsyslog:x:102:106::/home/syslog:/usr/sbin/nologin\nmessagebus:x:103:107::/nonexistent:/usr/sbin/nologin\n<span class="hl-dim">... (last 20 lines of the passwd file)</span>`,
+      note: null
+    },
+    {
+      desc: "Monitor dpkg.log in real-time while installing htop in another terminal",
+      cmd:  "tail -f /var/log/dpkg.log",
+      out:  `<span class="hl-amber">[Terminal 1]</span>\n2024-01-15 10:23:01 startup archives unpack\n2024-01-15 10:23:01 install htop:amd64 &lt;none&gt;\n2024-01-15 10:23:01 status half-installed htop:amd64 3.2.1\n2024-01-15 10:23:02 status installed htop:amd64 3.2.1\n<span class="hl-dim">... (watching for new log entries)</span>\n\n<span class="hl-amber">[Terminal 2]</span> sudo apt install htop`,
+      note: "Open two terminals. In Terminal 2: sudo apt install htop"
+    },
+    {
+      desc: "Number all lines in testfile including empty lines",
+      cmd:  "nl -b a testfile",
+      out:  `     1\t17,November,1981,Thomas,Employee\n     2\t2,January,1985,Mike,Employee\n     3\t22,May,1992,Johen,Employee`,
+      note: "-b a numbers all lines including blank ones (default skips empty lines)"
+    },
+    {
+      desc: "Display word count and line count of /etc/passwd",
+      cmd:  "wc -w /etc/passwd\nwc -l /etc/passwd",
+      out:  `<span class="hl-amber"># Word count:</span>\n   48 /etc/passwd\n\n<span class="hl-amber"># Line count:</span>\n   28 /etc/passwd`,
+      note: null
+    },
+    {
+      desc: "Display /etc/passwd in ASCII, octal, and hexadecimal formats",
+      cmd:  "od -c /etc/passwd\nod -b /etc/passwd\nod -x /etc/passwd",
+      out:  `<span class="hl-amber"># ASCII (-c):</span>\n0000000   r   o   o   t   :   x   :   0   :   0   :   r   o   o   t   :\n0000020   /   r   o   o   t   :   /   b   i   n   /   b   a   s   h  \\n\n\n<span class="hl-amber"># Octal (-b):</span>\n0000000 162 157 157 164 072 170 072 060 072 060 072 162 157 157 164 072\n\n<span class="hl-amber"># Hexadecimal (-x):</span>\n0000000 6f72 746f 783a 303a 303a 6f72 746f 3a72`,
+      note: null
+    },
+    {
+      desc: "Create passwdfile from /etc/passwd, compute MD5 hash, modify and verify integrity",
+      cmd:  "cat /etc/passwd > passwdfile\nmd5sum passwdfile > hashpasswd\n# Modify the file (e.g. with nano) then compare:\nmd5sum passwdfile\ncat hashpasswd",
+      out:  `<span class="hl-green"># cat /etc/passwd > passwdfile:</span> passwdfile created.\n\n<span class="hl-green"># md5sum saved to hashpasswd:</span>\nd41d8cd98f00b204e9800998ecf8427e  passwdfile\n\n<span class="hl-amber"># After modification with nano, new hash:</span>\na3f1b2c9e77d4f02e11234567890abcd  passwdfile\n\n<span class="hl-amber"># Old hash (from hashpasswd):</span>\nd41d8cd98f00b204e9800998ecf8427e  passwdfile\n\n<span class="hl-red">→ Hash values differ: integrity check FAILS.</span>`,
+      note: "A modified file produces a completely different MD5 hash — even a single character change alters the entire hash."
+    },
+    {
+      desc: "Verify passwdfile integrity using SHA256 and SHA512",
+      cmd:  "sha256sum passwdfile > hashpasswd256\nsha512sum passwdfile > hashpasswd512\n# Modify the file (e.g. add a character with nano), then verify:\nsha256sum passwdfile\ncat hashpasswd256\nsha512sum passwdfile\ncat hashpasswd512",
+      out:  `<span class="hl-amber"># SHA256 saved to hashpasswd256</span>\n<span class="hl-amber"># SHA512 saved to hashpasswd512</span>\n\n<span class="hl-amber"># After modification — new SHA256:</span>\na1b2c3d4e5f6...  passwdfile\n<span class="hl-amber"># Old SHA256 (from hashpasswd256):</span>\ne3b0c44298fc...  passwdfile\n<span class="hl-red">→ SHA256 values differ.</span>\n\n<span class="hl-amber"># New SHA512:</span>\nf1e2d3c4b5a6...  passwdfile\n<span class="hl-amber"># Old SHA512 (from hashpasswd512):</span>\ncf83e1357eef...  passwdfile\n<span class="hl-red">→ SHA512 values differ.</span>`,
+      note: "SHA256=256-bit output, SHA512=512-bit output. Both are stronger than MD5. Install hashalot first if needed: sudo apt install hashalot"
+    },
+    {
+      desc: "Create testfile with employee data, sort numerically and by 3rd field",
+      cmd:  `echo -e "17,November,1981,Thomas,Employee\\n2,January,1985,Mike,Employee\\n22,May,1992,Johen,Employee" > testfile\nsort -t, -k1,1n testfile\nsort -t, -k3,3n testfile`,
+      out:  `<span class="hl-amber"># sort -t, -k1,1n testfile (ascending numerical by 1st field):</span>\n2,January,1985,Mike,Employee\n17,November,1981,Thomas,Employee\n22,May,1992,Johen,Employee\n\n<span class="hl-amber"># sort -t, -k3,3n testfile (sort by 3rd field — year):</span>\n17,November,1981,Thomas,Employee\n2,January,1985,Mike,Employee\n22,May,1992,Johen,Employee`,
+      note: "-t, sets comma as delimiter; -k1,1n sorts by field 1 numerically; -k3,3n sorts by field 3 numerically"
+    },
+    {
+      desc: "Replace all commas with semicolons in testfile using tr",
+      cmd:  "cat testfile | tr ',' ';'",
+      out:  `17;November;1981;Thomas;Employee\n2;January;1985;Mike;Employee\n22;May;1992;Johen;Employee`,
+      note: null
+    },
+    {
+      desc: "Delete all commas from testfile using tr",
+      cmd:  "cat testfile | tr -d ','",
+      out:  `17November1981ThomasEmployee\n2January1985MikeEmployee\n22May1992JohenEmployee`,
+      note: null
+    },
+    {
+      desc: "Convert all lowercase to uppercase in testfile using tr",
+      cmd:  "cat testfile | tr 'a-z' 'A-Z'",
+      out:  `17,NOVEMBER,1981,THOMAS,EMPLOYEE\n2,JANUARY,1985,MIKE,EMPLOYEE\n22,MAY,1992,JOHEN,EMPLOYEE`,
+      note: null
+    },
+    {
+      desc: "Convert to uppercase AND replace commas with semicolons in one pipeline",
+      cmd:  "cat testfile | tr ', a-z' '; A-Z'",
+      out:  `17;NOVEMBER;1981;THOMAS;EMPLOYEE\n2;JANUARY;1985;MIKE;EMPLOYEE\n22;MAY;1992;JOHEN;EMPLOYEE`,
+      note: null
+    },
+    {
+      desc: "Extract 4th field (name) from each line using cut",
+      cmd:  "cut -d',' -f4 testfile",
+      out:  `Thomas\nMike\nJohen`,
+      note: null
+    },
+    {
+      desc: "Extract 1st, 2nd and 4th fields from each line",
+      cmd:  "cut -d',' -f1,2,4 testfile",
+      out:  `17,November,Thomas\n2,January,Mike\n22,May,Johen`,
+      note: null
+    },
+    {
+      desc: "Merge pastefile1 and pastefile2 side by side with tab separator",
+      cmd:  "paste pastefile1 pastefile2",
+      out:  `01\tJanuary\n02\tFebruary\n03\tMarch`,
+      note: "Default paste separator is a tab character"
+    },
+    {
+      desc: "Merge pastefile1 and pastefile2 side by side with comma separator",
+      cmd:  "paste -d',' pastefile1 pastefile2",
+      out:  `01,January\n02,February\n03,March`,
+      note: null
+    },
+    {
+      desc: "Merge files sequentially (all lines of each file on one line), comma-separated",
+      cmd:  "paste -sd',' pastefile1\npaste -sd',' pastefile2",
+      out:  `01,02,03\nJanuary,February,March`,
+      note: "-s processes each file separately (serial); run once per file to get one line per file"
+    },
+    {
+      desc: "Display only unique lines in uniqfile (removes all duplicates globally)",
+      cmd:  "sort uniqfile | uniq",
+      out:  `Add another test\nThis a test`,
+      note: "sort first brings all identical lines together; uniq then removes consecutive duplicates — result: each line once."
+    },
+    {
+      desc: "Display count of occurrences for each unique line in uniqfile",
+      cmd:  "sort uniqfile | uniq -c",
+      out:  `      4 Add another test\n      4 This a test`,
+      note: "-c prefixes each line with its total count. Sort first to count all occurrences globally."
+    },
+    {
+      desc: "Group consecutive identical lines and show each group once (no sort)",
+      cmd:  "uniq uniqfile",
+      out:  `This a test\nAdd another test\nThis a test\nAdd another test`,
+      note: "uniq alone only removes consecutive duplicates. Non-adjacent repeats remain — this is the raw grouping behavior."
+    },
+    {
+      desc: "Replace all 'Employee' with 'Lawyer' in testfile using sed (stdout)",
+      cmd:  "sed 's/Employee/Lawyer/g' testfile",
+      out:  `17,November,1981,Thomas,Lawyer\n2,January,1985,Mike,Lawyer\n22,May,1992,Johen,Lawyer`,
+      note: "Output shown on stdout. File is NOT modified."
+    },
+    {
+      desc: "Same replacement but redirect result to streamfile",
+      cmd:  "sed 's/Employee/Lawyer/g' testfile > streamfile",
+      out:  `<span class="hl-green">Done.</span> streamfile created with 'Lawyer' in place of 'Employee'.\n<span class="hl-dim">(no stdout output — redirected to streamfile)</span>`,
+      note: null
+    },
+    {
+      desc: "Replace 'Employee' with 'Lawyer' directly in testfile (in-place edit)",
+      cmd:  "sed -i 's/Employee/Lawyer/g' testfile",
+      out:  `<span class="hl-green">Done.</span> testfile has been modified in-place.\n\n<span class="hl-amber"># Verify with cat:</span>\n17,November,1981,Thomas,Lawyer\n2,January,1985,Mike,Lawyer\n22,May,1992,Johen,Lawyer`,
+      note: "-i flag edits the file in-place. No backup is made unless you use -i.bak"
+    },
+    {
+      desc: "Split passwdfile into chunks of 1000 bytes each",
+      cmd:  "split -b 1000 passwdfile",
+      out:  `<span class="hl-green">Done.</span> Files created:\n<span class="hl-cyan">xaa</span>  1000 bytes\n<span class="hl-cyan">xab</span>  1000 bytes\n<span class="hl-cyan">xac</span>   748 bytes\n\n<span class="hl-dim">(original passwdfile unchanged)</span>`,
+      note: "Output files named xaa, xab, xac... automatically"
+    }
+  ],
+  2: [
+    {
+      desc: "Create directories test0, test1, test2",
+      cmd:  "mkdir test0 test1 test2",
+      out:  `<span class="hl-green">Done.</span>\n<span class="hl-dim">$ ls -d test*/\ntest0/  test1/  test2/</span>`,
+      note: null
+    },
+    {
+      desc: "Create test3/test4/test5 nested directory structure",
+      cmd:  "mkdir -p test3/test4/test5",
+      out:  `<span class="hl-green">Done.</span>\n<span class="hl-dim">$ tree test3\ntest3/\n└── test4/\n    └── test5/</span>`,
+      note: "-p creates all intermediate directories without error"
+    },
+    {
+      desc: "Go to test0 and create testfile0",
+      cmd:  "cd test0 && touch testfile0",
+      out:  `<span class="hl-amber">~/test0$</span> <span class="hl-green">testfile0 created.</span>`,
+      note: null
+    },
+    {
+      desc: "Go to test1 and create testfile1",
+      cmd:  "cd ../test1 && touch testfile1",
+      out:  `<span class="hl-amber">~/test1$</span> <span class="hl-green">testfile1 created.</span>`,
+      note: null
+    },
+    {
+      desc: "Go to test2 and create testfile2",
+      cmd:  "cd ../test2 && touch testfile2",
+      out:  `<span class="hl-amber">~/test2$</span> <span class="hl-green">testfile2 created.</span>`,
+      note: null
+    },
+    {
+      desc: "From test0, copy testfile0 to /tmp",
+      cmd:  "cd test0 && cp testfile0 /tmp/",
+      out:  `<span class="hl-green">Done.</span> testfile0 copied to /tmp/testfile0`,
+      note: null
+    },
+    {
+      desc: "From home, copy testfile0 from /tmp (with overwrite prompt)",
+      cmd:  "cd ~ && cp -i /tmp/testfile0 .",
+      out:  `cp: overwrite './testfile0'? <span class="hl-green">y</span>\n<span class="hl-green">Done.</span>`,
+      note: "-i enables interactive mode — prompts before overwriting"
+    },
+    {
+      desc: "From test1, copy testfile1 to /tmp preserving attributes",
+      cmd:  "cd test1 && cp -p testfile1 /tmp/",
+      out:  `<span class="hl-green">Done.</span> testfile1 copied to /tmp/testfile1 (permissions and timestamps preserved)`,
+      note: "-p preserves mode, ownership, and timestamps"
+    },
+    {
+      desc: "Copy contents of ../Documents to current directory (test1)",
+      cmd:  "cp -r ../Documents/* .",
+      out:  `<span class="hl-green">Done.</span> All contents from ../Documents copied to test1/`,
+      note: "-r (recursive) is needed to copy directory contents"
+    },
+    {
+      desc: "Move testfile2 from test2 to home directory",
+      cmd:  "cd ~ && mv test2/testfile2 .",
+      out:  `<span class="hl-green">Done.</span> testfile2 moved to ~/testfile2`,
+      note: null
+    },
+    {
+      desc: "Move /tmp to current dir, then move it back",
+      cmd:  "sudo mv /tmp ~/tmp_backup\nsudo mv ~/tmp_backup /tmp",
+      out:  `<span class="hl-amber"># Step 1:</span> /tmp moved to ~/tmp_backup\n<span class="hl-amber"># Step 2:</span> moved back to /tmp\n<span class="hl-green">Restored.</span>`,
+      note: "⚠ Moving /tmp requires root (sudo). Many processes depend on /tmp — restore immediately."
+    },
+    {
+      desc: "Rename testfile2 to testfilerename, then restore original name",
+      cmd:  "mv testfile2 testfilerename\nmv testfilerename testfile2",
+      out:  `<span class="hl-amber"># Rename:</span>  testfile2 → testfilerename\n<span class="hl-amber"># Restore:</span> testfilerename → testfile2\n<span class="hl-green">Done.</span>`,
+      note: null
+    },
+    {
+      desc: "Create testfile.txt, write 'hello', then set timestamp to 2020-04-04 12:34:21",
+      cmd:  `echo "hello" > testfile.txt\ntouch -t 202004041234.21 testfile.txt`,
+      out:  `<span class="hl-green">Done.</span>\n<span class="hl-dim">$ ls -l testfile.txt\n-rw-r--r-- 1 user user 6 Apr  4  2020 testfile.txt\n$ cat testfile.txt\nhello</span>`,
+      note: "Write content first, then set the timestamp — otherwise the write would overwrite your custom mtime. touch -t format: [[CC]YY]MMDDhhmm[.ss]"
+    },
+    {
+      desc: "Determine file types of testfile.txt and testfile2",
+      cmd:  "file testfile.txt testfile2",
+      out:  `testfile.txt: <span class="hl-cyan">ASCII text</span>\ntestfile2:    <span class="hl-cyan">empty</span>`,
+      note: "file command reads magic bytes/content, not just extension"
+    },
+    {
+      desc: "Try to remove test3 with rmdir — why does it fail?",
+      cmd:  "rmdir test3",
+      out:  `<span class="hl-red">rmdir: failed to remove 'test3': Directory not empty</span>`,
+      note: "rmdir only removes EMPTY directories. test3 still contains test4/test5."
+    },
+    {
+      desc: "Remove test3/test4/test5 and all parent dirs using rmdir -p",
+      cmd:  "rmdir -p test3/test4/test5",
+      out:  `<span class="hl-green">Done.</span> Removed: test5, then test4, then test3 (all empty after child removal)`,
+      note: "-p removes directory and all empty ancestors in the path"
+    },
+    {
+      desc: "Go to test0 and remove testfile0",
+      cmd:  "cd test0 && rm testfile0",
+      out:  `<span class="hl-green">Done.</span> testfile0 removed from test0/`,
+      note: null
+    },
+    {
+      desc: "From test1, remove testfile1 with confirmation prompt",
+      cmd:  "cd test1 && rm -i testfile1",
+      out:  `rm: remove regular empty file 'testfile1'? <span class="hl-green">y</span>\n<span class="hl-green">Done.</span>`,
+      note: "-i prompts for confirmation before each removal"
+    },
+    {
+      desc: "From home, remove testfile2 with verbose message",
+      cmd:  "cd ~ && rm -v testfile2",
+      out:  `removed 'testfile2'`,
+      note: "-v prints a message for each file removed"
+    },
+    {
+      desc: "In test2, create testfile2 then force-remove without prompt",
+      cmd:  "cd test2 && touch testfile2 && rm -f testfile2",
+      out:  `<span class="hl-green">Done.</span> testfile2 force-removed. No prompt shown.\n<span class="hl-dim">(rm -f suppresses all prompts and errors)</span>`,
+      note: "-f (force) ignores nonexistent files and never prompts"
+    },
+    {
+      desc: "Create test22 dir and 2 files in test2, then remove test2 recursively",
+      cmd:  "mkdir test2/test22 && touch test2/testfile02 test2/testfile12\nrm -r test2",
+      out:  `<span class="hl-green">Done.</span> Removed:\n  test2/\n  test2/test22/\n  test2/testfile02\n  test2/testfile12`,
+      note: "⚠ rm -r is permanent. No recycle bin. Be careful."
+    },
+    {
+      desc: "Remove directories test0 and test1",
+      cmd:  "rmdir test0 test1",
+      out:  `<span class="hl-green">Done.</span> test0 and test1 removed.\n<span class="hl-dim">(rmdir succeeds since both are now empty)</span>`,
+      note: null
+    }
+  ]
+};
+
+
+// ─────────────────────────────────────────
+//  COMMAND EXPLANATIONS / SUMMARY
+// ─────────────────────────────────────────
+function getCommandRole(line) {
+  const cleaned = line.trim();
+  if (!cleaned || cleaned.startsWith('#')) return 'Comment / instruction line';
+  if (cleaned.startsWith('cat ')) return 'Displays or combines file contents';
+  if (cleaned.startsWith('less ')) return 'Opens a file in a scrollable viewer';
+  if (cleaned.startsWith('head ')) return 'Shows the beginning of a file';
+  if (cleaned.startsWith('tail -f')) return 'Follows a file live as new lines are added';
+  if (cleaned.startsWith('tail ')) return 'Shows the end of a file';
+  if (cleaned.startsWith('nl ')) return 'Numbers lines in text output';
+  if (cleaned.startsWith('wc ')) return 'Counts words, lines, or bytes';
+  if (cleaned.startsWith('od ')) return 'Displays file data in encoded dump formats';
+  if (cleaned.startsWith('md5sum ')) return 'Generates or checks an MD5 checksum';
+  if (cleaned.startsWith('sha256sum ')) return 'Generates or checks a SHA-256 checksum';
+  if (cleaned.startsWith('sha512sum ')) return 'Generates or checks a SHA-512 checksum';
+  if (cleaned.startsWith('echo ') || cleaned.startsWith('echo -e ')) return 'Prints text or creates file content';
+  if (cleaned.startsWith('sort ')) return 'Orders lines alphabetically or numerically';
+  if (cleaned.includes(" tr ")) return 'Transforms or deletes characters from input';
+  if (cleaned.startsWith('cut ')) return 'Extracts selected fields or columns';
+  if (cleaned.startsWith('paste ')) return 'Merges lines from files side by side or serially';
+  if (cleaned.startsWith('uniq ')) return 'Filters duplicate adjacent lines';
+  if (cleaned.startsWith('sed ')) return 'Edits or replaces text in a stream or file';
+  if (cleaned.startsWith('split ')) return 'Splits a file into smaller parts';
+  if (cleaned.startsWith('mkdir ')) return 'Creates directories';
+  if (cleaned.startsWith('cd ')) return 'Changes the current directory';
+  if (cleaned.startsWith('touch ')) return 'Creates an empty file or updates timestamps';
+  if (cleaned.startsWith('cp ')) return 'Copies files or directories';
+  if (cleaned.startsWith('mv ')) return 'Moves or renames files and directories';
+  if (cleaned.startsWith('file ')) return 'Detects file type from content';
+  if (cleaned.startsWith('rmdir ')) return 'Removes empty directories';
+  if (cleaned.startsWith('rm ')) return 'Deletes files or directories';
+  if (cleaned.startsWith('sudo ')) return 'Runs a command with administrator privileges';
+  return 'Shell command used in the TP workflow';
+}
+
+function getCommandInfo(task) {
+  const first = task.cmd.split('\n').find(line => line.trim() && !line.trim().startsWith('#')) || task.cmd;
+  return `Tip / Info: ${getCommandRole(first)}. Here it is used to ${task.desc.charAt(0).toLowerCase()}${task.desc.slice(1)}.`;
+}
+
+function collectUniqueCommands() {
+  const map = new Map();
+  [1, 2].forEach(sectionId => {
+    TASKS[sectionId].forEach(task => {
+      task.cmd.split('\n').forEach(line => {
+        const cleaned = line.trim();
+        if (!cleaned || cleaned.startsWith('#')) return;
+        const base = cleaned.replace(/^sudo\s+/, '').split(/\s+/)[0];
+        if (!map.has(base)) {
+          map.set(base, {
+            command: base,
+            role: getCommandRole(cleaned)
+          });
+        }
+      });
+    });
+  });
+  return Array.from(map.values()).sort((a, b) => a.command.localeCompare(b.command));
+}
+
+function renderCommandSummary() {
+  const container = document.getElementById('command-summary');
+  const commands = collectUniqueCommands();
+  container.innerHTML = `
+    <div class="summary-card">
+      <h3>Command reference</h3>
+      <table class="summary-table">
+        <thead>
+          <tr>
+            <th>Command</th>
+            <th>Role in this TP</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${commands.map(item => `
+            <tr>
+              <td><code>${escHtml(item.command)}</code></td>
+              <td>${escHtml(item.role)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+
+// ─────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────
+function renderTasks() {
+  [1, 2].forEach(sectionId => {
+    const container = document.getElementById(`section-${sectionId}`);
+    TASKS[sectionId].forEach((task, i) => {
+      const num = i + 1;
+      const id  = `s${sectionId}_t${num}`;
+      const firstCmd = task.cmd.split('\n')[0];
+
+      container.innerHTML += `
+        <div class="task-card" id="card-${id}">
+          <div class="task-header" onclick="toggleOutput('${id}')">
+            <span class="task-num">${num < 10 ? '0'+num : num}.</span>
+            <span class="task-desc">${task.desc}</span>
+            <span class="task-cmd-preview">${escHtml(firstCmd)}</span>
+            <button class="run-btn" id="btn-${id}" onclick="event.stopPropagation(); runTask('${id}')">▶ RUN</button>
+          </div>
+          <div class="terminal-output" id="out-${id}">
+            <div class="command-row">
+              <div>
+                <div class="prompt-line">
+                  <span class="prompt-user">user</span>
+                  <span class="prompt-at">@</span>
+                  <span class="prompt-host">ubuntu</span>
+                  <span class="prompt-sym">:</span>
+                  <span class="prompt-path">~</span>
+                  <span class="prompt-sym">$</span>
+                  <span class="prompt-cmd">${escHtml(task.cmd)}</span>
+                </div>
+                <div class="output-text">${task.out}</div>
+                ${task.note ? `<div class="note-box">ℹ ${task.note}</div>` : ''}
+                <span class="cursor"></span>
+              </div>
+              <div class="command-info-box">
+                <strong>TIP / INFO</strong>
+                ${escHtml(getCommandInfo(task))}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    });
+  });
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function toggleOutput(id) {
+  const out = document.getElementById(`out-${id}`);
+  out.classList.toggle('visible');
+}
+
+function runTask(id) {
+  const out = document.getElementById(`out-${id}`);
+  const btn = document.getElementById(`btn-${id}`);
+  const card = document.getElementById(`card-${id}`);
+  out.classList.add('visible');
+  btn.textContent = '✓ DONE';
+  btn.classList.add('ran');
+  card.classList.add('active');
+}
+
+function runAll(sectionId) {
+  TASKS[sectionId].forEach((_, i) => {
+    const id = `s${sectionId}_t${i+1}`;
+    setTimeout(() => runTask(id), i * 80);
+  });
+}
+
+// ─────────────────────────────────────────
+//  EXPORT
+// ─────────────────────────────────────────
+function exportTxt() {
+  let txt = 'TP6 – UNIX COMMANDS REFERENCE\n';
+  txt += '='.repeat(50) + '\n\n';
+
+  [1, 2].forEach(sId => {
+    const label = sId === 1
+      ? 'TASK 1: Process text streams with filters'
+      : 'TASK 2: Basic file management';
+    txt += label + '\n' + '-'.repeat(50) + '\n\n';
+    TASKS[sId].forEach((t, i) => {
+      txt += `[${i+1 < 10 ? '0'+(i+1) : i+1}] ${t.desc}\n`;
+      t.cmd.split('\n').forEach(line => txt += `    $ ${line}\n`);
+      txt += '\n';
+    });
+    txt += '\n';
+  });
+
+  const blob = new Blob([txt], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'TP6_commands.txt';
+  a.click();
+}
+
+renderTasks();
+renderCommandSummary();
+</script>
+</body>
+</html>
